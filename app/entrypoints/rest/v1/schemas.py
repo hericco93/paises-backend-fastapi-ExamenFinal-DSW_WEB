@@ -1,56 +1,63 @@
-from collections.abc import Callable
-
-from fastapi import Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
-
-from app.adapters.out.persistence.mysql.config import get_db
-from app.adapters.out.persistence.mysql.pais_adapter import PaisMySQLAdapter
-from app.adapters.out.persistence.mysql.usuario_adapter import UsuarioMySQLAdapter
-from app.application.services.auth_service import AuthService
-from app.application.services.pais_service import PaisService
-from app.application.services.usuario_service import UsuarioService
-from app.common.security import decode_access_token
-from app.domain.constants import RolUsuario
-from app.domain.exceptions import (
-    ForbiddenDomainException,
-    UnauthorizedDomainException,
-)
-
-bearer_scheme = HTTPBearer(auto_error=False)
+from pydantic import BaseModel, Field
 
 
-def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
-    return AuthService(UsuarioMySQLAdapter(db))
+class LoginRequestSchema(BaseModel):
+    username: str = Field(..., min_length=3, max_length=80)
+    clave: str = Field(..., min_length=4, max_length=120)
 
 
-def get_usuario_service(db: Session = Depends(get_db)) -> UsuarioService:
-    return UsuarioService(UsuarioMySQLAdapter(db))
+class UsuarioCreateSchema(BaseModel):
+    username: str = Field(..., min_length=3, max_length=80)
+    nombre: str = Field(..., min_length=2, max_length=120)
+    clave: str = Field(..., min_length=4, max_length=120)
+    rol: str = Field(default="USER", description="ADMIN o USER")
 
 
-def get_pais_service(db: Session = Depends(get_db)) -> PaisService:
-    return PaisService(PaisMySQLAdapter(db))
+class UsuarioUpdateSchema(BaseModel):
+    nombre: str | None = Field(default=None, min_length=2, max_length=120)
+    clave: str | None = Field(default=None, min_length=4, max_length=120)
+    rol: str | None = Field(default=None, description="ADMIN o USER")
 
 
-def get_current_user_payload(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> dict:
-    if not credentials:
-        raise UnauthorizedDomainException("Token de autenticacion requerido.")
-    try:
-        return decode_access_token(credentials.credentials)
-    except ValueError as exc:
-        raise UnauthorizedDomainException(str(exc)) from exc
+class UsuarioResponseSchema(BaseModel):
+    id: int
+    username: str
+    nombre: str
+    rol: str
 
 
-def require_roles(*roles_permitidos: RolUsuario) -> Callable:
-    def _checker(payload: dict = Depends(get_current_user_payload)) -> dict:
-        rol_usuario = payload.get("rol")
-        permitidos = {r.value for r in roles_permitidos}
-        if rol_usuario not in permitidos:
-            raise ForbiddenDomainException(
-                "No tienes permisos suficientes para realizar esta accion."
-            )
-        return payload
+class TokenResponseSchema(BaseModel):
+    access_token: str
+    token_type: str
+    usuario: UsuarioResponseSchema
 
-    return _checker
+
+class PaisCreateSchema(BaseModel):
+    nombre: str = Field(..., min_length=2, max_length=100)
+    presidente: str = Field(..., min_length=2, max_length=120)
+    continente: str = Field(..., min_length=3, max_length=50)
+    nombre_himno: str = Field(..., min_length=2, max_length=150)
+    num_habitantes: int = Field(..., ge=0)
+    num_departamentos: int = Field(..., ge=0)
+    num_municipios: int = Field(..., ge=0)
+    idioma_principal: str = Field(..., min_length=2, max_length=80)
+    num_universidades: int = Field(..., ge=0)
+    tipo_democracia: str = Field(..., min_length=2, max_length=100)
+
+
+class PaisUpdateSchema(PaisCreateSchema):
+    pass
+
+
+class PaisResponseSchema(BaseModel):
+    id: int
+    nombre: str
+    presidente: str
+    continente: str
+    nombre_himno: str
+    num_habitantes: int
+    num_departamentos: int
+    num_municipios: int
+    idioma_principal: str
+    num_universidades: int
+    tipo_democracia: str
