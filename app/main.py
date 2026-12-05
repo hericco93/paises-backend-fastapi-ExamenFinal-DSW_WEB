@@ -1,3 +1,6 @@
+import time
+import logging
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -11,6 +14,20 @@ from app.entrypoints.rest.v1.auth_controller import router as auth_router
 from app.entrypoints.rest.v1.pais_controller import router as pais_router
 from app.entrypoints.rest.v1.usuario_controller import router as usuario_router
 
+
+logger = logging.getLogger("uvicorn")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    for intento in range(3):
+        try:
+            Base.metadata.create_all(bind=engine)
+            logger.info("Conexión exitosa con MySQL en Clever Cloud.")
+            break
+        except Exception as e:
+            logger.warning(f"Intento {intento + 1}/3: MySQL no respondió al iniciar ({e})")
+            time.sleep(2)
+    yield
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
